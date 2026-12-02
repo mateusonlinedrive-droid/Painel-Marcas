@@ -1,0 +1,73 @@
+<script>
+(function(root){
+'use strict';
+const text=v=>v==null?'':String(v).trim();
+const key=v=>text(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ');
+function number(v){let s=text(v);if(!s)return null;if(!/^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/.test(s))return null;const n=Number(s.replace(/\./g,'').replace(',','.'));return Number.isFinite(n)?n:null;}
+function quantity(v){let n=number(v);if(n!==null)return n;const s=text(v);if(/^\d+\s*(convites|amostras)\s*$/i.test(s))return +s.match(/^\d+/)[0];const lines=s.split('\n').filter(x=>x.trim());if(lines.length&&lines.every(x=>/:\s*\d+\s*(convites|amostras)?\s*$/i.test(x)))return lines.reduce((a,x)=>a+Number(x.match(/:\s*(\d+)/)[1]),0);return null;}
+function date(v){const s=text(v),m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)return null;const out=`${m[3]}-${m[2]}-${m[1]}`;const d=new Date(out+'T12:00:00Z');return !isNaN(d)&&d.toISOString().slice(0,10)===out?out:null;}
+function month(v){const k=key(v),m=k.match(/(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\/(\d{4})/);return m?m[2]+'-'+String(['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'].indexOf(m[1])+1).padStart(2,'0'):null;}
+function col(i){let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;}
+function normalize(raw){
+ if(!raw||!Array.isArray(raw.sheets)||raw.spreadsheetId!=='17yWdck4y_NqXVpPivm4K7tohFuyAk23vi8WScCzSlzY')throw Error('Arquivo incompatível com a planilha oficial.');
+ const companies=[],activities=[],monthly=[],issues=[],sheets=raw.sheets;
+ const warn=(sheet,row,cell,type,message,company='')=>issues.push({sheet:sheet.name,sheetId:sheet.sheetId,row,cell,type,message,company,hidden:!!sheet.hidden});
+ const master=sheets.find(s=>s.name==='Empresas e Regras');if(!master||!Array.isArray(master.values))throw Error('Aba Empresas e Regras não encontrada.');
+ const header=master.values.findIndex(r=>r[0]==='Empresa'&&r[3]==='Situação da marca');if(header<0)throw Error('Cabeçalhos do cadastro alterados. Revise a integração.');
+ const headers=master.values[header];const seen=new Set();
+ master.values.slice(header+1).forEach((r,i)=>{if(!text(r[0]))return;const row=i+header+2,c={id:'master:'+row,name:text(r[0]),account:text(r[1])||'Não informado',contract:text(r[2])||'Não informado',status:text(r[3])||'Não informado',niche:text(r[5])||'Não informado',raw:r,headers,source:master.name,row,sheetId:master.sheetId};companies.push(c);if(seen.has(key(c.name)))warn(master,row,'A'+row,'Duplicidade','Nome de empresa repetido no cadastro.',c.name);seen.add(key(c.name));if(!text(r[1]))warn(master,row,'B'+row,'Cadastro incompleto','Account responsável não preenchido.',c.name);if(!text(r[5]))warn(master,row,'F'+row,'Cadastro incompleto','Nicho não preenchido.',c.name);if(r[2]&&!['ASSESSORIA','CONSULTORIA'].includes(text(r[2]).toUpperCase()))warn(master,row,'C'+row,'Contrato','Modelo de contrato fora dos valores Assessoria/Consultoria.',c.name);if(/(churn|aviso previo)/.test(key(r[4]+' '+r[19]))&&key(r[3])==='aprovado')warn(master,row,'D'+row,'Situação divergente','Situação APROVADO com menção a aviso prévio/churn nas observações. Validar o cadastro.',c.name);[10,12].forEach(j=>{if(text(r[j])&&quantity(r[j])===null)warn(master,row,col(j)+row,'Meta textual',headers[j]+': valor preservado como texto; não foi convertido em número.',c.name);});});
+ const byName=new Map(companies.map(c=>[key(c.name),c]));
+ function attach(label){const base=text(label).replace(/^PAUSADO\s*-\s*/i,'').split('\n')[0].replace(/\s*\(.*$/,'').trim();return byName.get(key(base));}
+ function record(s,r,row,values){const c=attach(r[0]);return {...values,id:s.name+':'+row+':'+(values.date||values.period),name:text(r[0]),company:c?.name||text(r[0]),matched:!!c,account:c?.account||'Não informado',status:c?.status||'Sem vínculo confirmado',niche:c?.niche||'Não informado',operator:s.name.split(' - ').slice(1).join(' - ').trim(),source:s.name,sheetId:s.sheetId,row,hidden:!!s.hidden,raw:r};}
+ for(const s of sheets.filter(s=>s!==master)){
+ if(!Array.isArray(s.values))throw Error('Dados inválidos em '+s.name);
+ const v=s.values,isBruno=/Bruno do Prado/.test(s.name);
+ if(isBruno){
+ if(v[1]?.[0]!=='Empresas'||v[1]?.[1]!=='Meta convites/mês')throw Error('Estrutura alterada em '+s.name);
+ const m=s.name.match(/(\d{2})\/(\d{4})/);const period=m?m[2]+'-'+m[1]:null;
+ for(let i=2;i<v.length;i++){const r=v[i];if(!text(r[0]))continue;const row=i+1;
+ const rec=record(s,r,row,{period,plannedInvites:number(r[1]),invites:number(r[2]),plannedSamples:number(r[4]),samples:number(r[5]),type:'monthly'});monthly.push(rec);
+ if(!rec.matched)warn(s,row,'A'+row,'Vínculo pendente','Rótulo sem correspondência exata no cadastro. Nenhuma associação aproximada foi aplicada.',r[0]);
+ for(let j=7;j<Math.max(...v.slice(0,2).map(x=>x.length),r.length);j+=3){const d=date(v[0]?.[j]);const vals=[r[j],r[j+1],r[j+2]];if(!d){if(vals.some(x=>text(x)!==''))warn(s,row,col(j)+row,'Data ausente','Bloco com valores sem cabeçalho de data. Não entra na série diária.',r[0]);continue;}
+ if(d.slice(0,7)!==period&&vals.some(x=>text(x)!==''))warn(s,row,col(j)+row,'Período divergente','Atividade de '+d+' em uma aba identificada como '+period+'. A data da célula prevalece.',r[0]);
+ if(vals.every(x=>text(x)===''))continue;activities.push(record(s,r,row,{date:d,plannedInvites:number(r[j]),invites:number(r[j+1]),plannedSamples:null,samples:number(r[j+2]),type:'daily'}));
+ vals.forEach((x,k)=>{if(text(x)&&number(x)===null)warn(s,row,col(j+k)+row,'Valor não numérico','Atividade preservada, mas o campo textual não entra na soma.',r[0]);});}
+ }
+ }else{
+ if(v[3]?.[0]!=='Empresa'||v[3]?.[1]!=='Data')throw Error('Estrutura alterada em '+s.name);
+ const reference=month(v[1]?.[10]);
+ for(let i=4;i<v.length;i++){const r=v[i],row=i+1,d=date(r[1]);if(d&&text(r[0])){
+ const rec=record(s,r,row,{date:d,plannedInvites:quantity(r[2]),invites:number(r[3]),plannedSamples:quantity(r[4]),samples:number(r[5]),type:'daily'});activities.push(rec);
+ if(reference&&d.slice(0,7)!==reference)warn(s,row,'B'+row,'Período divergente','Data '+d+' diferente do mês de referência '+reference+'. A data da linha prevalece.',r[0]);
+ [3,5].forEach(j=>{if(text(r[j])&&number(r[j])===null)warn(s,row,col(j)+row,'Valor não numérico','Resultado em texto: '+text(r[j])+'. Não somado automaticamente.',r[0]);});
+ if(!rec.matched)warn(s,row,'A'+row,'Vínculo pendente','Empresa sem correspondência exata no cadastro.',r[0]);
+ }
+ if(reference&&text(r[9])&&r[9]!=='Marca')monthly.push(record(s,[r[9]],row,{period:reference,plannedInvites:number(r[10]),invites:number(r[11]),plannedSamples:number(r[13]),samples:number(r[14]),type:'monthly',rawSummary:r.slice(9,16)}));
+ }
+ }
+ }
+ // Exact overlap across Bruno's monthly tabs: prefer the tab matching the actual date.
+ for(const a of activities){
+ a.counting='Incluído';
+ const m=a.source.match(/(\d{2})\/(\d{4})/);if(!m||a.date.slice(0,7)===m[2]+'-'+m[1])continue;
+ const match=activities.find(b=>b!==a&&b.source!==a.source&&b.operator===a.operator&&b.name===a.name&&b.date===a.date&&b.invites===a.invites&&b.samples===a.samples&&b.plannedInvites===a.plannedInvites&&b.source.includes(a.date.slice(5,7)+'/'+a.date.slice(0,4)));
+ if(match){a.excludedFromTotals=true;a.counting='Sobreposição: não somada';a.duplicateOf=match.id;warn(sheets.find(s=>s.name===a.source),a.row,'A'+a.row,'Sobreposição entre abas',`Cópia idêntica de ${match.source}, linha ${match.row}, data ${a.date}. Prioridade da aba do mesmo mês: ${a.invites??'vazio'} convites e ${a.samples??'vazio'} aprovações. Esta linha permanece consultável, mas não é somada novamente.`,a.name);}
+ }
+ // Reconcile summaries against dated rows without substituting one for the other.
+ for(const m of monthly){
+ const dayRows=activities.filter(a=>a.source===m.source&&a.name===m.name&&a.date.slice(0,7)===m.period);
+ for(const field of ['invites','samples']){
+ if(m[field]===null)continue;
+ const direct=dayRows.reduce((a,r)=>a+(r.excludedFromTotals?0:(r[field]??0)),0);
+ if(direct!==m[field])warn(sheets.find(s=>s.name===m.source),m.row,(m.rawSummary?'J':'A')+m.row,'Resumo divergente',`Resumo mensal informa ${m[field]} ${field==='invites'?'convites':'aprovações'}; linhas com data do mesmo mês somam ${direct}. Valores mantidos separados para revisão.`,m.name);
+ }
+ }
+ // Identical dated entries are reported, not deleted: legitimate events may repeat.
+ const dates=new Map();activities.forEach(r=>{const k=[key(r.company),r.operator,r.date,r.invites,r.samples].join('|');if(dates.has(k))warn(sheets.find(s=>s.name===r.source),r.row,'A'+r.row,'Possível duplicidade','Mesma empresa, operador, data e resultados de '+dates.get(k)+'. Registros mantidos para revisão.',r.company);else dates.set(k,r.source+'!'+r.row);});
+ return {companies,activities,monthly,issues,raw};
+}
+function sum(rows,field){return rows.reduce((a,r)=>a+(r.excludedFromTotals?0:(r[field]??0)),0);}
+function group(rows,field,metric){const out=new Map();for(const r of rows){if(r.excludedFromTotals)continue;const k=r[field]||'Não informado';out.set(k,(out.get(k)||0)+(metric?(r[metric]??0):1));}return [...out].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value);}
+const api={text,key,number,quantity,date,normalize,sum,group,col};root.DashboardCore=api;if(typeof module!=='undefined')module.exports=api;
+})(typeof window==='undefined'?globalThis:window);
+</script>

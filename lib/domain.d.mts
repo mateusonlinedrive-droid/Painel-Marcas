@@ -1,0 +1,17 @@
+export const SOURCE_ID:string;
+export const SOURCE_URL:string;
+export const labels:Record<string,string>;
+export const fields:Record<string,any[]>;
+export function key(value:any):string;
+export function validDate(value:any):boolean;
+export function decimal(value:any):number|null;
+export function moneyCents(value:any):number|null;
+export function commissionCents(sale:any,rate:any):number|null;
+export function validate(type:string,values:any):any;
+export function uniqueKey(type:string,values:any):string|null;
+export function weekStart(date:string):string;
+export function addDays(date:string,n:number):string;
+export function inviteCount(rows:any[],scope?:any):number;
+export function goalResult(goal:any,rows:any[],today:string):any;
+export function changesFor(before:any,after:any):any[];
+export function assertCatalogue(value:any):any;

@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {validate,commissionCents,moneyCents,validDate,uniqueKey,weekStart,goalResult,inviteCount,changesFor,assertCatalogue,SOURCE_ID} from '../lib/domain.mjs';
+assert.equal(commissionCents('1.234,56','12,50'),15432);assert.equal(commissionCents('',10),null);assert.equal(commissionCents('0',10),0);assert.equal(moneyCents('19,99'),1999);
+assert.equal(validDate('2026-02-31'),false);assert.equal(validDate('2026-12-02'),true);assert.equal(weekStart('2026-12-06'),'2026-11-30');assert.equal(weekStart('2026-12-07'),'2026-12-07');
+assert.throws(()=>validate('commission',{name:'Teste',brandId:'b',date:'2026-12-02',status:'Pendente',rate:10,sale:19.999}));
+assert.throws(()=>validate('goal',{name:'Teste',periodType:'Semanal',date:'2026-12-02',target:100}));
+assert.throws(()=>validate('commission',{name:'Teste',brandId:'b',date:'2026-12-02',status:'Pendente',rate:101}));
+assert.throws(()=>validate('product',{name:'Teste',brandId:'b',status:'Ativo',priority:'Alta',date:'2026-12-02',url:'javascript:alert(1)'}));
+const invites=[{type:'invite',values:{date:'2026-12-02',status:'Enviado',quantity:22,responsible:'A'}},{type:'invite',values:{date:'2026-12-03',status:'Planejado',quantity:90}},{type:'invite',values:{date:'2026-12-02',status:'Cancelado',quantity:10}},{type:'invite',archived:true,values:{date:'2026-12-02',status:'Enviado',quantity:80}}];
+assert.equal(inviteCount(invites),22);assert.equal(inviteCount(invites,{responsible:'B'}),0);
+const day=goalResult({date:'2026-12-02',periodType:'Diária',target:30},invites,'2026-12-02');assert.equal(day.done,22);assert.equal(day.remaining,8);assert.equal(day.ratio,22/30);
+const week=goalResult({date:'2026-11-30',periodType:'Semanal',target:150},invites,'2026-12-02');assert.equal(week.days,5);assert.equal(week.needed,26);assert.equal(goalResult({date:'2026-11-30',periodType:'Semanal',target:150},invites,'2026-12-07').needed,null);
+assert.equal(goalResult({date:'2026-12-02',periodType:'Diária',target:0},invites,'2026-12-02').ratio,null);
+assert.equal(uniqueKey('brand',{name:' Água e Luz '}),uniqueKey('brand',{name:'AGUA E LUZ'}));assert.equal(uniqueKey('invite',{externalId:'123'}),uniqueKey('invite',{externalId:'123',name:'Outra campanha'}));
+assert.equal(changesFor({rate:10},{rate:15})[0].before,10);
+assert.throws(()=>assertCatalogue({sourceId:'wrong',brands:[],headers:[]}));assert.equal(assertCatalogue({sourceId:SOURCE_ID,brands:[],headers:[]}).brands.length,0);
+console.log('PASS: valores financeiros, nulos, datas, semanas, metas, status, unicidade e validação.');
