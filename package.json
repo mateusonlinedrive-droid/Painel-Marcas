@@ -10,7 +10,7 @@
     "dev": "node scripts/generate-ui.mjs && next dev",
     "build": "node scripts/generate-ui.mjs && next build",
     "start": "next start",
-    "test": "node tests/domain.test.mjs && node tests/postgres.test.mjs",
+    "test": "node tests/domain.test.mjs && node tests/public-access.test.mjs && node tests/postgres.test.mjs",
     "check": "tsc --noEmit"
   },
   "dependencies": {

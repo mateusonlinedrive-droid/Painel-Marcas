@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import fs from 'node:fs';
+fs.mkdirSync('.test-runtime',{recursive:true});
+await build({entryPoints:['lib/auth.ts'],outfile:'.test-runtime/public-access.mjs',bundle:true,platform:'node',format:'esm',plugins:[{name:'server-module-for-test',setup(b){b.onResolve({filter:/^server-only$/},()=>({path:'empty',namespace:'test'}));b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:''}));}}]});
+const {getAppUser,configured}=await import('../.test-runtime/public-access.mjs');
+delete process.env.SUPABASE_URL;delete process.env.SUPABASE_PUBLISHABLE_KEY;delete process.env.DATABASE_URL;
+assert.equal(configured(),false);
+assert.equal((await getAppUser()).userId,'acesso-publico-nao-identificado');
+process.env.DATABASE_URL='postgresql://placeholder.invalid/test';
+assert.equal(configured(),true);
+assert.equal((await getAppUser()).email,'');
+assert(!fs.readFileSync('proxy.ts','utf8').includes('supabase'));
+assert(!fs.readFileSync('ui/index.html','utf8').includes('Sair da conta'));
+assert(!fs.readFileSync('app/entrar/route.ts','utf8').includes('<form'));
+console.log('PASS: modo público sem dependência de usuário, senha, cookie ou chaves Supabase Auth.');

@@ -13,7 +13,7 @@ export async function legacyData(){return (await doc('legacy'))?.value||null;}
 export async function handle(req:Request,path:string){try{
  const user=await getAppUser();
  if(!user)return json({error:'Entre com seu e-mail e senha para acessar o sistema.',signIn:'/entrar'},401);
- if(path==='bootstrap'&&req.method==='POST')return await bootstrap(req,user.email);
+ if(path==='bootstrap'&&req.method==='POST')return await bootstrap(req,user.email||user.userId);
  if(path==='bootstrap'&&req.method==='GET'){const [initialized,catalogue,legacy,active]=await Promise.all([doc('initialized'),doc('catalogue'),doc('legacy'),database().prepare("SELECT count(*) AS count FROM records WHERE type='brand' AND archived=0").first()]);return json({initialized:!!initialized,sourceId:catalogue?.value?.sourceId||null,availableBrands:catalogue?.value?.brands?.length||0,activeBrands:active?.count||0,historySheets:legacy?.value?.sheets?.length||0});}
  
  const actor=user.email||user.userId;
@@ -52,7 +52,7 @@ export async function handle(req:Request,path:string){try{
  }catch(e:any){if(e.status===403)return json({error:e.message},403);if(e.code==='23505'||/UNIQUE constraint/i.test(e.message||''))return json({error:'Já existe um registro equivalente. Recarregue para conferir; nenhum dado foi duplicado.'},409);if(e.code==='42P01')return json({error:'As tabelas ainda não foram criadas. Execute supabase/01_schema.sql no SQL Editor.'},503);if(e.code){console.error('database-operation-failed',{code:e.code});return json({error:'Não foi possível acessar o banco. Confira DATABASE_URL e a conexão no Supabase.'},503);}return json({error:e.message||'Falha ao processar a solicitação.'},400);}}
 async function bootstrap(req:Request,actor:string){
  if(!sameOrigin(req))return json({error:'Origem inválida.'},403);
- // Every route, including initialization, requires a verified Supabase member.
+ // Public mode: operations are intentionally available without user authentication; confirmations, validation and transactions remain required.
  if(await doc('initialized'))return json({success:true,alreadyInitialized:true});
  const occupied=await database().prepare('SELECT count(*) AS count FROM records').first();if(Number(occupied.count)>0)return json({error:'O banco já possui cadastros. A migração inicial não pode sobrescrever a operação.'},409);
  const text=await req.text();if(text.length>4*1024*1024)return json({error:'Conteúdo acima do limite.'},413);const b=JSON.parse(text);

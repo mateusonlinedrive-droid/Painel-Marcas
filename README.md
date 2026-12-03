@@ -1,69 +1,31 @@
-# Minha Operação — Vercel + Supabase
+# Painel de gestão — acesso público, sem login
 
-Aplicação particular de gestão de marcas, creators, convites, metas, produtos foco, nichos e comissões. Este pacote adapta o projeto existente: preserva a interface e os cálculos e troca a hospedagem, a autenticação e o banco.
+O proprietário escolheu explicitamente acesso livre para qualquer pessoa com o link.
 
-- Next.js 16 em Node.js, pronto para Vercel.
-- Supabase Auth com e-mail e senha; usuários criados manualmente.
-- PostgreSQL do Supabase, por conexão de servidor (transaction pooler).
-- Cadastros compartilhados somente entre os UUIDs/e-mails autorizados em `app_members`.
-- Nenhuma dependência de conta ChatGPT, Sites, Cloudflare ou do e-mail da Elevate.
+Esta versão não exige usuário Supabase, senha do painel, cookie ou autorização em app_members. Qualquer visitante pode consultar, cadastrar, editar, importar, arquivar e exportar dados. A auditoria identifica as ações como `acesso-publico-nao-identificado`; não identifica pessoas individualmente.
 
-## Instalação manual
+As confirmações das alterações, as validações, o controle de revisão, as transações e a proteção contra duplicidades continuam ativos. As tabelas e os históricos existentes são preservados. A credencial DATABASE_URL fica no servidor; as permissões diretas das tabelas não são liberadas ao navegador.
 
-O guia completo está no arquivo `GUIA-INSTALACAO.md` que acompanha o pacote. Resumo:
+## Instalar a atualização manualmente
 
-1. Crie um projeto Supabase novo.
-2. Execute `supabase/01_schema.sql` no SQL Editor.
-3. Crie os usuários em Authentication > Users, com e-mail, senha e confirmação.
-4. Ajuste seus e-mails e nomes em `supabase/02_liberar_acesso.sql` e execute-o.
-5. Suba **o conteúdo desta pasta `projeto`** para um repositório GitHub privado. `package.json` deve ficar na raiz do repositório. Não envie a pasta `dados_privados`.
-6. Importe o repositório na sua conta Vercel e configure `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `DATABASE_URL` e, opcionalmente, `APP_NAME`.
-7. Faça o deploy e entre com a senha do usuário criado em Authentication.
-8. Em Configurações, carregue o JSON de migração da pasta privada do pacote. Revise e confirme a cópia para **seu** banco. Nenhum dado é enviado antes dessa ação.
-9. Na tela Marcas, use + IMPORTAR MARCAS, escolha as marcas e confirme.
+1. Extraia Atualizacao-Painel-Sem-Login.zip.
+2. No GitHub Desktop, abra Painel-Marcas e use Repository > Show in Explorer.
+3. Copie o conteúdo do ZIP para a raiz do repositório, junto de package.json. Mescle as pastas e substitua os arquivos correspondentes.
+4. Faça Commit to main e depois Push origin.
+5. Aguarde o deploy novo na Vercel ficar Ready e abra-o pelo botão Visit.
 
-Não existe importação automática de todas as marcas. O catálogo ativo começa vazio. O histórico fica separado em `/historico` depois da migração.
+O aplicativo passa a abrir sem o formulário de login. Se a própria Vercel apresentar uma tela de proteção, confira Deployment Protection no projeto: ela é independente do login que foi removido do aplicativo. Para o acesso livre escolhido, a URL de produção também precisa estar liberada nessa configuração.
 
-## Atualização da fonte
+## Conexão do banco
 
-A fonte exclusiva é o Excel do Drive de ID `1HAGJRe3KUJzIz7046Qvt3s7hiYCqdxNy`. A primeira leitura vai no pacote privado. Para atualizar, baixe o XLSX atual dessa fonte e carregue em Configurações > Atualizar fonte XLSX, com confirmação. Isso atualiza a lista disponível, sem alterar marcas já cadastradas ou a planilha.
+Remover o login não corrige uma senha de banco recusada. DATABASE_URL deve conter a conexão correta do Transaction pooler. O erro 28P01 indica rejeição da senha enviada ao PostgreSQL. Corrija essa credencial no seu painel da Vercel e faça Redeploy para carregar e salvar dados.
 
-Não há sincronização automática com Google Drive nesta versão.
+DATABASE_SSL_CA continua sendo usada quando necessária para a validação TLS. APP_NAME continua personalizando o nome do painel. SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY não são mais usadas pelo acesso nesta versão.
 
-## Desenvolvimento opcional
-
-```sh
-npm ci
-npm test
-npm run build
-```
-
-Para executar no computador, configure `.env.local` com base em `.env.example`, depois `npm run dev`. A instalação via GitHub/Vercel não exige executar comandos no seu computador.
-
-## Estrutura
-
-- `app/`: páginas, rotas da API, login e logout.
-- `lib/domain.mjs`: regras e validações compartilhadas, preservadas da versão anterior.
-- `lib/server.ts`: gravações com confirmação, auditoria, revisão e idempotência.
-- `lib/database.ts` e `lib/pg-compat.mjs`: conexão PostgreSQL e adaptação transacional das consultas existentes.
-- `lib/auth.ts` e `proxy.ts`: Supabase Auth e verificação de autorização.
-- `ui/`: interface operacional existente, com nome configurável e configuração inicial manual.
-- `legacy/`: interface histórica, alimentada pelo documento de histórico do seu banco.
-- `supabase/`: esquema e liberação manual dos usuários.
-- `tests/`: regras de domínio, APIs e PostgreSQL local isolado.
-
-## Segurança e integridade
-
-A chave do banco `DATABASE_URL` só existe no servidor. Não use prefixo NEXT_PUBLIC para ela. O backend verifica a sessão com `auth.getUser()` e exige correspondência do UUID e e-mail com um membro ativo. Tabelas estão com RLS e sem permissões diretas de anon/authenticated; o navegador fala apenas com as rotas Next.js.
-
-As gravações usam parâmetros SQL, transações, controle de revisão e chave de operação. Importações repetidas não duplicam marcas. Arquivar preserva os vínculos e a auditoria. Comissões sem venda permanecem sem valor; somente Paga entra no indicador de recebimento. Metas semanais usam segunda-feira a domingo.
-
-Os campos operacionais são editáveis. IDs, proveniência original, revisões e trilha de auditoria são imutáveis para preservar a integridade.
-
-O pool PostgreSQL usa uma conexão por instância, sem prepared statements e sem pipeline, compatível com transaction pooler. A conexão TLS verifica o certificado; se seu ambiente exigir certificado adicional, configure a CA em `DATABASE_SSL_CA`.
+Nenhuma senha, string real de conexão ou dado privado faz parte deste pacote de atualização. Nenhum dado ou tabela é apagado por este ajuste.
 
 ## Validação
 
-O build de produção e a verificação TypeScript foram executados localmente. Testes usam PostgreSQL real embarcado (PGlite), sem enviar fixtures a um serviço externo. Cobrem cálculos, autenticação, membros desativados, RLS, CRUD, transações, duplicação, idempotência, concorrência por revisão e preservação de histórico.
+Build Next.js e TypeScript aprovados. Testes de modo público e 58 verificações das APIs com PostgreSQL local passaram, junto aos testes de domínio. Os testes conferem acesso sem credencial de login, identificação anônima na auditoria, confirmações obrigatórias, origem de gravações, transações, duplicação, arquivamento e restrições de acesso direto às tabelas.
 
-O login real do seu projeto Supabase, a conexão do pooler e o deploy na sua conta Vercel só podem ser confirmados depois de você configurar suas contas. Não foram simulados como conexões ativas.
+Não houve acesso à conta Vercel do usuário nem modificação no Supabase hospedado. O deploy e a correção de DATABASE_URL são feitos manualmente pelo proprietário.
