@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.env*
+!.env.example
+*.tsbuildinfo
+.test-runtime/
+outputs/
+*.zip
+# Os dados privados e os arquivos de migração NÃO entram no Git.
+dados_privados/
+migracao-inicial.json
+bootstrap.json

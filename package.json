@@ -1,6 +1,6 @@
 {
   "name": "minha-operacao",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,14 +11,15 @@
     "build": "node scripts/generate-ui.mjs && next build",
     "start": "next start",
     "test": "node tests/domain.test.mjs && node tests/public-access.test.mjs && node tests/postgres.test.mjs",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "prebuild": "node scripts/remover-login-antigo.mjs",
+    "predev": "node scripts/remover-login-antigo.mjs",
+    "pretest": "node scripts/remover-login-antigo.mjs"
   },
   "dependencies": {
     "next": "16.5.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
-    "@supabase/ssr": "0.12.7",
-    "@supabase/supabase-js": "2.120.0",
     "postgres": "4.2.0",
     "server-only": "0.0.1"
   },

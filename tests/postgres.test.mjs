@@ -4,19 +4,19 @@ import {PGlite} from '@electric-sql/pglite';
 import {build} from 'esbuild';
 import {createDatabase} from '../lib/pg-compat.mjs';
 const pg=new PGlite();
-await pg.exec('CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid primary key,email text); CREATE ROLE anon; CREATE ROLE authenticated;');
+await pg.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
 await pg.exec(fs.readFileSync('supabase/01_schema.sql','utf8'));
 async function unsafe(target,query,params){const result=await target.query(query,params);const rows=result.rows;Object.defineProperty(rows,'count',{value:result.affectedRows||0});return rows;}
 const sql={unsafe:(q,p)=>unsafe(pg,q,p),begin:fn=>pg.transaction(tx=>fn({unsafe:(q,p)=>unsafe(tx,q,p)}))};
 globalThis.__testDB=createDatabase(sql);
-globalThis.__testUser={email:'teste-local@example.test',userId:'local-only',displayName:'Teste local'};
+
 fs.mkdirSync('.test-runtime',{recursive:true});
 await build({entryPoints:['lib/server.ts'],outfile:'.test-runtime/server-test.mjs',bundle:true,platform:'node',format:'esm',plugins:[{name:'isolated-postgres-fixtures',setup(b){b.onResolve({filter:/^\.\/database$/},()=>({path:'database',namespace:'local'}));b.onResolve({filter:/^server-only$/},()=>({path:'empty',namespace:'local'}));b.onLoad({filter:/.*/,namespace:'local'},a=>({contents:a.path==='database'?'export const database=()=>globalThis.__testDB;':''}));}}]});
 const {handle,legacyData}=await import('../.test-runtime/server-test.mjs');
 let assertions=0;async function request(path,body,expected=200,extra={}){const req=new Request('https://example.test/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...extra},body:body?JSON.stringify(body):undefined}),res=await handle(req,path),data=await res.json();assert.equal(res.status,expected,JSON.stringify(data));assertions++;return data;}
 const source={sourceId:'1HAGJRe3KUJzIz7046Qvt3s7hiYCqdxNy',sourceName:'fixture-local.xlsx',tab:'Empresas e Regras',headers:['Empresa'],brands:Array.from({length:98},(_,i)=>({sourceKey:'fixture:'+i,name:'Marca de teste origem '+i,sourceFields:{Empresa:'Marca de teste origem '+i}}))},legacy={spreadsheetId:'17yWdck4y_NqXVpPivm4K7tohFuyAk23vi8WScCzSlzY',sheets:[{name:'Empresas e Regras',values:[[],[],[],['Empresa'],...Array.from({length:98},(_,i)=>['Marca histórica de teste '+i])]},...Array.from({length:5},()=>({name:'Histórico de teste',values:[]}))]};
 await request('bootstrap',{confirmed:true,cleanupApproved:true,catalogue:source,legacy});let state=await request('state');assert.equal(state.records.length,0);assert.equal(state.catalogue.brands.length,98);assert.equal(state.legacy.companies,98);assertions+=3;
-globalThis.__testUser=null;const publicState=await request('state');assert.equal(publicState.user.name,'Acesso público');assert.equal(publicState.user.email,'');assertions+=2;await request('bootstrap');await request('mutate',{confirmed:true,operationId:crypto.randomUUID(),type:'niche',action:'save',values:{name:'Cadastro público confirmado'}},200);globalThis.__testUser={email:'teste-local@example.test',userId:'local-only',displayName:'Teste local'};
+const publicState=await request('state');assert.equal(publicState.accessMode,'public');assert.equal('user' in publicState,false);assertions+=2;await request('bootstrap');await request('mutate',{confirmed:true,operationId:crypto.randomUUID(),type:'niche',action:'save',values:{name:'Cadastro público confirmado'}},200);
 async function save(type,values,more={}){const body={type,values,action:'save',confirmed:true,operationId:crypto.randomUUID(),...more};const result=await request('mutate',body);return {body,result};}
 await request('mutate',{type:'niche',values:{name:'Sem confirmação'},action:'save',operationId:crypto.randomUUID()},400);
 const niche=await save('niche',{name:'Nicho de teste'}),brand=await save('brand',{name:'Marca de teste',status:'Ativo',nicheId:niche.result.id}),creator=await save('creator',{name:'Creator de teste',handle:'@test.local',status:'Ativo',nicheId:niche.result.id});

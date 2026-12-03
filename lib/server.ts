@@ -1,5 +1,4 @@
 import { database } from './database';
-import { getAppUser } from './auth';
 import { SOURCE_ID, assertCatalogue, fields, key, validate, uniqueKey, changesFor } from './domain.mjs';
 const json=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 const parse=(r:any)=>({id:r.id,type:r.type,values:JSON.parse(r.data),archived:!!r.archived,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at});
@@ -11,13 +10,11 @@ const opStatement=(id:string,actor:string,result:any,at:string)=>database().prep
 const auditStatement=(id:string,actor:string,at:string,recordId:string,type:string,action:string,changes:any,condition=false)=>database().prepare('INSERT INTO audit (id,operation_id,actor,at,record_id,type,action,changes) '+(condition?'SELECT ?,?,?,?,?,?,?,? WHERE changes() = 1':'VALUES (?,?,?,?,?,?,?,?)')).bind(crypto.randomUUID(),id,actor,at,recordId,type,action,JSON.stringify(changes));
 export async function legacyData(){return (await doc('legacy'))?.value||null;}
 export async function handle(req:Request,path:string){try{
- const user=await getAppUser();
- if(!user)return json({error:'Entre com seu e-mail e senha para acessar o sistema.',signIn:'/entrar'},401);
- if(path==='bootstrap'&&req.method==='POST')return await bootstrap(req,user.email||user.userId);
+ const actor='acesso-publico-nao-identificado';
+ if(path==='bootstrap'&&req.method==='POST')return await bootstrap(req,actor);
  if(path==='bootstrap'&&req.method==='GET'){const [initialized,catalogue,legacy,active]=await Promise.all([doc('initialized'),doc('catalogue'),doc('legacy'),database().prepare("SELECT count(*) AS count FROM records WHERE type='brand' AND archived=0").first()]);return json({initialized:!!initialized,sourceId:catalogue?.value?.sourceId||null,availableBrands:catalogue?.value?.brands?.length||0,activeBrands:active?.count||0,historySheets:legacy?.value?.sheets?.length||0});}
  
- const actor=user.email||user.userId;
- if(req.method==='GET'&&path==='state'){const [records,catalogue,legacy,audit,init]=await Promise.all([all(),doc('catalogue'),doc('legacy'),database().prepare('SELECT * FROM audit ORDER BY at DESC,id DESC LIMIT 500').all(),doc('initialized')]);return json({records,catalogue:catalogue?{...catalogue.value,revision:catalogue.revision,updatedAt:catalogue.updatedAt||catalogue.updated_at}:null,legacy:legacy?{available:true,companies:legacy.value.sheets?.find((s:any)=>s.name==='Empresas e Regras')?.values?.filter((r:any,i:number)=>i>3&&r[0]).length||0}:null,audit:audit.results.map((r:any)=>({...r,changes:JSON.parse(r.changes)})),auditCursor:audit.results.length===500?{at:audit.results.at(-1).at,id:audit.results.at(-1).id}:null,initialized:!!init,user:{name:user.displayName,email:user.email},sourceId:SOURCE_ID});}
+ if(req.method==='GET'&&path==='state'){const [records,catalogue,legacy,audit,init]=await Promise.all([all(),doc('catalogue'),doc('legacy'),database().prepare('SELECT * FROM audit ORDER BY at DESC,id DESC LIMIT 500').all(),doc('initialized')]);return json({records,catalogue:catalogue?{...catalogue.value,revision:catalogue.revision,updatedAt:catalogue.updatedAt||catalogue.updated_at}:null,legacy:legacy?{available:true,companies:legacy.value.sheets?.find((s:any)=>s.name==='Empresas e Regras')?.values?.filter((r:any,i:number)=>i>3&&r[0]).length||0}:null,audit:audit.results.map((r:any)=>({...r,changes:JSON.parse(r.changes)})),auditCursor:audit.results.length===500?{at:audit.results.at(-1).at,id:audit.results.at(-1).id}:null,initialized:!!init,accessMode:'public',sourceId:SOURCE_ID});}
  if(req.method==='GET'&&path==='audit'){const query=new URL(req.url).searchParams,at=query.get('before'),id=query.get('id');if(!at||!id)return json({error:'Cursor de histórico inválido.'},400);const page=await database().prepare('SELECT * FROM audit WHERE at < ? OR (at = ? AND id < ?) ORDER BY at DESC,id DESC LIMIT 200').bind(at,at,id).all();return json({audit:page.results.map((r:any)=>({...r,changes:JSON.parse(r.changes)})),cursor:page.results.length===200?{at:page.results.at(-1).at,id:page.results.at(-1).id}:null});}
  if(req.method==='GET'&&path==='legacy'){const data=await legacyData();return data?json(data):json({error:'Histórico ainda não carregado.'},404);}
  if(req.method!=='POST'||!sameOrigin(req))return json({error:'Solicitação inválida.'},403);

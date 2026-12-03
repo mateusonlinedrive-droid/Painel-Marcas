@@ -1,31 +1,39 @@
-# Painel de gestão — acesso público, sem login
+# PainelMarcas — somente banco
 
-O proprietário escolheu explicitamente acesso livre para qualquer pessoa com o link.
+Versão 2.1.0. O aplicativo não tem login, sessão, cookies de autenticação nem dependência de Supabase Auth. Qualquer visitante pode consultar e modificar os dados. A auditoria registra as ações como acesso público não identificado.
 
-Esta versão não exige usuário Supabase, senha do painel, cookie ou autorização em app_members. Qualquer visitante pode consultar, cadastrar, editar, importar, arquivar e exportar dados. A auditoria identifica as ações como `acesso-publico-nao-identificado`; não identifica pessoas individualmente.
+## Atualizar seu GitHub e Vercel
 
-As confirmações das alterações, as validações, o controle de revisão, as transações e a proteção contra duplicidades continuam ativos. As tabelas e os históricos existentes são preservados. A credencial DATABASE_URL fica no servidor; as permissões diretas das tabelas não são liberadas ao navegador.
+1. Extraia este ZIP. Os arquivos `package.json` e a pasta `app` devem ficar na raiz do repositório Painel-Marcas.
+2. No GitHub Desktop, abra Painel-Marcas e escolha Repository > Show in Explorer.
+3. Copie todo o conteúdo extraído para essa pasta, mesclando pastas e substituindo os arquivos existentes. Não copie uma pasta externa envolvendo o projeto.
+4. Faça Commit e Push origin. A Vercel fará o novo deploy. Se necessário, use Redeploy.
+5. Abra o site e clique em **Testar banco**. Não haverá tela de login do aplicativo.
 
-## Instalar a atualização manualmente
+O script `prebuild` remove automaticamente os arquivos antigos de autenticação antes de compilar, inclusive se ainda existirem no repositório após a atualização. Ele remove somente código antigo, sem executar SQL ou apagar registros.
 
-1. Extraia Atualizacao-Painel-Sem-Login.zip.
-2. No GitHub Desktop, abra Painel-Marcas e use Repository > Show in Explorer.
-3. Copie o conteúdo do ZIP para a raiz do repositório, junto de package.json. Mescle as pastas e substitua os arquivos correspondentes.
-4. Faça Commit to main e depois Push origin.
-5. Aguarde o deploy novo na Vercel ficar Ready e abra-o pelo botão Visit.
+## Variáveis na Vercel
 
-O aplicativo passa a abrir sem o formulário de login. Se a própria Vercel apresentar uma tela de proteção, confira Deployment Protection no projeto: ela é independente do login que foi removido do aplicativo. Para o acesso livre escolhido, a URL de produção também precisa estar liberada nessa configuração.
+| Variável | Uso |
+| --- | --- |
+| DATABASE_URL | Obrigatória. URI do Transaction pooler do seu Supabase, com o usuário e a senha do banco. |
+| DATABASE_SSL_CA | Certificado CA, quando necessário para validar TLS. Preserve o que já configurou. |
+| APP_NAME | Opcional. Nome exibido no painel. |
 
-## Conexão do banco
+Não são necessárias SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, usuários em Authentication ou liberações na tabela app_members. Variáveis antigas podem ser removidas se este for o único aplicativo que as usa. Nunca publique DATABASE_URL ou certificados com chaves privadas no GitHub, no chat ou em variáveis NEXT_PUBLIC_.
 
-Remover o login não corrige uma senha de banco recusada. DATABASE_URL deve conter a conexão correta do Transaction pooler. O erro 28P01 indica rejeição da senha enviada ao PostgreSQL. Corrija essa credencial no seu painel da Vercel e faça Redeploy para carregar e salvar dados.
+**28P01** significa que o banco recusou a senha da conexão. Retirar o login do aplicativo não resolve essa credencial. Corrija DATABASE_URL e faça Redeploy. Não use a senha da Vercel, do e-mail ou do usuário Authentication como senha do banco.
 
-DATABASE_SSL_CA continua sendo usada quando necessária para a validação TLS. APP_NAME continua personalizando o nome do painel. SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY não são mais usadas pelo acesso nesta versão.
+As credenciais permanecem no servidor da Vercel. O navegador chama a API pública do painel. A conexão PostgreSQL continua validando certificados TLS.
 
-Nenhuma senha, string real de conexão ou dado privado faz parte deste pacote de atualização. Nenhum dado ou tabela é apagado por este ajuste.
+## Banco existente
 
-## Validação
+Esta atualização de código não limpa o banco nem exige refazer migrações. Não execute novamente a migração inicial se já carregou seus dados. A tabela app_members existente pode permanecer sem uso.
 
-Build Next.js e TypeScript aprovados. Testes de modo público e 58 verificações das APIs com PostgreSQL local passaram, junto aos testes de domínio. Os testes conferem acesso sem credencial de login, identificação anônima na auditoria, confirmações obrigatórias, origem de gravações, transações, duplicação, arquivamento e restrições de acesso direto às tabelas.
+Para um banco novo e vazio, execute `supabase/01_schema.sql` no SQL Editor. Depois, em Configurações no painel, use seu arquivo privado `migracao-inicial.json`, obtido no pacote anterior. Este ZIP contém código, sem os dados privados das planilhas. Nenhuma planilha de origem é alterada.
 
-Não houve acesso à conta Vercel do usuário nem modificação no Supabase hospedado. O deploy e a correção de DATABASE_URL são feitos manualmente pelo proprietário.
+## Verificação
+
+`npm ci`, `npm test` e `npm run build`. A compilação remove arquivos obsoletos de login e gera a interface a partir de `ui/` e `legacy/`.
+
+A página `/api/health` verifica uma conexão real e a presença das tabelas. Não exibe senha nem conteúdo dos registros. Uma eventual tela de autenticação da própria plataforma Vercel pertence a Deployment Protection e é independente deste aplicativo.
